@@ -169,6 +169,24 @@ describe('Page Recettes', () => {
     assert.deepEqual(graves, [], 'violations graves : ' + JSON.stringify(graves));
   });
 
+  test('accessibilité en thème sombre : aucune violation grave sur la page Recettes', async () => {
+    await page.evaluate(async () => {
+      await window.frigourmandBureau.definirTheme('sombre');
+    });
+    await page.waitForTimeout(200);
+    await ouvrirRecettes(page);
+    await page.evaluate(axe.source);
+    const resultat = await page.evaluate(async () => {
+      const r = await window.axe.run(document.querySelector('#contenu'), { runOnly: ['wcag2a', 'wcag2aa'] });
+      return r.violations.map((v) => ({ id: v.id, impact: v.impact, aide: v.help, noeuds: v.nodes.length }));
+    });
+    const graves = resultat.filter((v) => v.impact === 'serious' || v.impact === 'critical');
+    assert.deepEqual(graves, [], 'violations graves en sombre : ' + JSON.stringify(graves));
+    await page.evaluate(async () => {
+      await window.frigourmandBureau.definirTheme('systeme');
+    });
+  });
+
   test('aucune erreur JavaScript pendant le parcours', async () => {
     assert.deepEqual(erreurs, []);
   });

@@ -568,7 +568,7 @@
       <nav class="nav" aria-label="Navigation principale">
         ${onglets.map(([r, l]) => `<a href="#${r}" id="nav-${r}"${actif === r ? ' aria-current="page"' : ''}>${esc(l)}</a>`).join('')}
       </nav>
-      <button type="button" class="bouton-theme" id="bouton-theme" data-action="basculer-theme" aria-pressed="${sombre}">${ICONES.lune}Mode sombre</button>
+      <button type="button" class="bouton-theme" id="bouton-theme" data-action="basculer-theme">${ICONES.lune}${sombre ? 'Mode clair' : 'Mode sombre'}</button>
       <a href="#parametres" id="nav-parametres" class="lien-entete"${actif === 'parametres' ? ' aria-current="page"' : ''}>Paramètres</a>`;
   }
 
