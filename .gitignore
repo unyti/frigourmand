@@ -8,3 +8,8 @@ Thumbs.db
 sauvegardes/
 *.sql.gz
 *.sql.gz.gpg
+www/
+android/app/build/
+android/.gradle/
+android/build/
+android/local.properties

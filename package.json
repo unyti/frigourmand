@@ -11,7 +11,9 @@
     "start": "electron .",
     "check": "node scripts/check.js",
     "installeur": "electron-builder --win --x64 --publish never",
-    "publier": "electron-builder --win --x64 --publish always"
+    "publier": "electron-builder --win --x64 --publish always",
+    "web": "node scripts/web.js",
+    "android": "npm run web && npx cap sync android"
   },
   "devDependencies": {
     "electron": "^44.4.5",
@@ -19,8 +21,14 @@
     "resedit": "^3.1.0"
   },
   "dependencies": {
+    "@capacitor/android": "^8.6.3",
+    "@capacitor/cli": "^8.6.3",
+    "@capacitor/core": "^8.6.3",
+    "@capacitor/filesystem": "^8.1.6",
+    "@capacitor/share": "^8.0.3",
     "@supabase/supabase-js": "^2.117.2",
-    "electron-updater": "^6.8.9"
+    "electron-updater": "^6.8.9",
+    "esbuild": "^0.28.2"
   },
   "build": {
     "appId": "fr.unyti.frigourmand",

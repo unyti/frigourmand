@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Frigourmand</string>
+    <string name="title_activity_main">Frigourmand</string>
+    <string name="package_name">fr.unyti.frigourmand</string>
+    <string name="custom_url_scheme">fr.unyti.frigourmand</string>
+</resources>

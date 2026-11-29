@@ -1,0 +1,10 @@
+{
+  "appId": "fr.unyti.frigourmand",
+  "appName": "Frigourmand",
+  "webDir": "www",
+  "loggingBehavior": "production",
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true
+  }
+}

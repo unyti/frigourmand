@@ -1,0 +1,73 @@
+apply plugin: 'com.android.application'
+
+// Version lue dans package.json (une seule source de vérité pour desktop et Android).
+// versionCode = majeure*10000 + mineure*100 + correctif : il augmente à chaque version, ce que Google Play exige.
+def pkgVersion = new groovy.json.JsonSlurper().parse(file('../../package.json')).version
+def morceaux = pkgVersion.split(/\./).collect { it as int }
+
+android {
+    namespace = "fr.unyti.frigourmand"
+    compileSdk = rootProject.ext.compileSdkVersion
+    defaultConfig {
+        applicationId "fr.unyti.frigourmand"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode morceaux[0] * 10000 + morceaux[1] * 100 + morceaux[2]
+        versionName pkgVersion
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+        aaptOptions {
+             // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
+             // Default: https://android.googlesource.com/platform/frameworks/base/+/282e181b58cf72b6ca770dc7ca5f91f135444502/tools/aapt/AaptAssets.cpp#61
+            ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
+        }
+    }
+    // Signature : fournie par la CI (secrets GitHub). Sans ces variables, le build reste non signé.
+    signingConfigs {
+        release {
+            if (System.getenv('FRIGOURMAND_KEYSTORE')) {
+                storeFile file(System.getenv('FRIGOURMAND_KEYSTORE'))
+                storePassword System.getenv('FRIGOURMAND_KEYSTORE_MDP')
+                keyAlias System.getenv('FRIGOURMAND_ALIAS')
+                keyPassword System.getenv('FRIGOURMAND_ALIAS_MDP')
+            }
+        }
+    }
+    buildTypes {
+        release {
+            if (System.getenv('FRIGOURMAND_KEYSTORE')) {
+                signingConfig signingConfigs.release
+            }
+            minifyEnabled false
+            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
+        }
+    }
+}
+
+repositories {
+    flatDir{
+        dirs '../capacitor-cordova-android-plugins/src/main/libs', 'libs'
+    }
+}
+
+dependencies {
+    implementation fileTree(include: ['*.jar'], dir: 'libs')
+    implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
+    implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
+    implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
+    implementation project(':capacitor-android')
+    testImplementation "junit:junit:$junitVersion"
+    androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
+    androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
+    implementation project(':capacitor-cordova-android-plugins')
+}
+
+apply from: 'capacitor.build.gradle'
+
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch(Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push Notifications won't work")
+}

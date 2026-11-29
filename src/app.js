@@ -369,7 +369,8 @@
   /* ═════════════ Correspondance recettes / garde-manger ═════════════ */
 
   /** Mode sans compte : données seulement sur cet ordinateur, pas de connexion ni de synchronisation. */
-  const modeLocal = () => !!(utilisateur && utilisateur.id === 'local');
+  // Mode sans compte : l'utilisateur est « local » (texte) ou un objet { id: 'local' } selon la version.
+  const modeLocal = () => !!utilisateur && (utilisateur === 'local' || utilisateur.id === 'local');
   const toutesRecettes = () => RECETTES_BASE.concat(etat.recettesPerso);
   /** Ingrédients exclus (allergies, goûts) : les recettes qui en contiennent sont masquées.
       Un ingrédient exclu mais facultatif ne masque pas la recette. */
@@ -1645,7 +1646,7 @@
           <div class="barre-actions">
             ${etatMaj.etat === 'prete'
               ? '<button type="button" class="bouton" id="p-maj-installer" data-action="maj-installer">Redémarrer et installer</button>'
-              : `<button type="button" class="bouton-secondaire" id="p-maj" data-action="maj-verifier"${etatMaj.etat === 'dev' || etatMaj.etat === 'verification' || etatMaj.etat === 'telechargement' ? ' disabled' : ''}>Rechercher des mises à jour</button>`}
+              : `<button type="button" class="bouton-secondaire" id="p-maj" data-action="maj-verifier"${etatMaj.etat === 'dev' || etatMaj.etat === 'store' || etatMaj.etat === 'verification' || etatMaj.etat === 'telechargement' ? ' disabled' : ''}>Rechercher des mises à jour</button>`}
           </div>
           <p class="aide">Raccourcis : Alt + 1 à 5 pour changer d’onglet.</p>
         </section>
@@ -2129,6 +2130,7 @@
     const e = etatMaj;
     switch (e.etat) {
       case 'dev': return 'Mises à jour automatiques : actives uniquement dans la version installée.';
+      case 'store': return 'Les mises à jour sont proposées par la boutique de cette appli (Google Play).';
       case 'verification': return 'Recherche de mises à jour…';
       case 'a-jour': return 'Frigourmand est à jour.';
       case 'telechargement': return 'Téléchargement de la version ' + (e.version || '') + '… ' + (e.pourcent || 0) + ' %';
