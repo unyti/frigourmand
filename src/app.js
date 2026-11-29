@@ -369,7 +369,8 @@
   /* ═════════════ Correspondance recettes / garde-manger ═════════════ */
 
   /** Mode sans compte : données seulement sur cet ordinateur, pas de connexion ni de synchronisation. */
-  const modeLocal = () => !!(utilisateur && utilisateur.id === 'local');
+  // Mode sans compte : l'utilisateur est « local » (texte), ou un objet { id: 'local' }.
+  const modeLocal = () => !!utilisateur && (utilisateur === 'local' || utilisateur.id === 'local');
   const toutesRecettes = () => RECETTES_BASE.concat(etat.recettesPerso);
   /** Ingrédients exclus (allergies, goûts) : les recettes qui en contiennent sont masquées.
       Un ingrédient exclu mais facultatif ne masque pas la recette. */

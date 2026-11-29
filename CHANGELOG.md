@@ -1,5 +1,9 @@
 # Journal des versions
 
+## 0.12.1 — 29 novembre 2026
+
+- Correctif : en mode sans compte, l'indicateur « Connexion au serveur… » n'apparaît plus dans l'en-tête.
+
 ## 0.12.0 — 11 octobre 2026
 
 - **Plus de connexion obligatoire** : l'appli s'ouvre directement, sans compte ni serveur. Les données sont enregistrées
