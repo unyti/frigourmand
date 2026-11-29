@@ -1,4 +1,4 @@
-# Contrôle rapide à chaque envoi de code : syntaxe et cohérence des données.
+# Contrôle à chaque envoi de code : syntaxe, cohérence des données, puis tests de bout en bout de l'appli.
 name: Vérifier
 
 on:
@@ -14,5 +14,11 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
       - run: node --check main.js && node --check preload.js && node --check main/base.js && node --check main/mises-a-jour.js && node --check src/app.js
+      - run: npm ci
       - run: node scripts/check.js
+      - name: Installer l'écran virtuel (tests Electron sans écran)
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq xvfb libnss3 libgbm1 libasound2t64
+      - name: Tests de la page Recettes
+        run: xvfb-run -a npm test

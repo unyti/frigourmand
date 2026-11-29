@@ -1,5 +1,14 @@
 # Journal des versions
 
+## 0.13.0 — 29 novembre 2026
+
+- **Nettoyage** : les comptes, la synchronisation et le serveur sont retirés du code (ils n'étaient plus utilisés depuis
+  la 0.12). L'appli ne contient plus de dépendance à un service extérieur.
+- L'écran de présentation d'avant connexion est retiré : l'appli s'ouvre directement sur l'accueil.
+- Correctif : en mode sans compte, l'indicateur « Connexion au serveur… » n'apparaît plus.
+- Tests automatiques de la page Recettes (filtres, recherche, favoris, fiches, accessibilité), lancés par `npm test`.
+- Migration de la base : la table de file d'attente de synchronisation est supprimée (elle était vide).
+
 ## 0.12.1 — 29 novembre 2026
 
 - Correctif : en mode sans compte, l'indicateur « Connexion au serveur… » n'apparaît plus dans l'en-tête.

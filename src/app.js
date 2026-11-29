@@ -12,8 +12,6 @@
   let EQUIVALENCES = {};
   let infosAppli = { version: '', donnees: '', installee: false };
   let etatMaj = { etat: 'inactif' };
-  let utilisateur = null;
-  let etatSynchro = { etat: 'inconnu', enAttente: 0 };
   const bureau = window.frigourmandBureau || null;
 
   /* ═════════════ Utilitaires ═════════════ */
@@ -164,7 +162,7 @@
   const BASIQUES_CANDIDATS = ['sel', 'poivre', 'huile-olive', 'huile', 'sucre', 'farine', 'vinaigre', 'moutarde',
     'bouillon', 'herbes-provence', 'thym', 'laurier', 'beurre', 'lait'];
 
-  /* Apparence gardée sur cet ordinateur : l'écran de connexion garde le thème choisi, même déconnecté. */
+  /* Apparence gardée sur cet ordinateur, pour éviter un flash au démarrage. */
   function apparenceLocale() {
     try { return JSON.parse(localStorage.getItem('frigourmand-apparence')) || {}; } catch (_) { return {}; }
   }
@@ -184,7 +182,7 @@
 
   let etat = etatDefaut();
 
-  /** Reçoit le résultat de la base (catalogue + données de l'utilisateur). */
+  /** Reçoit le résultat de la base (catalogue + données de l'utilisateur local). */
   function initialiserDepuis(d) {
     INGREDIENTS = d.catalogue.ingredients;
     RANGEMENTS = d.catalogue.rangements;
@@ -368,9 +366,6 @@
 
   /* ═════════════ Correspondance recettes / garde-manger ═════════════ */
 
-  /** Mode sans compte : données seulement sur cet ordinateur, pas de connexion ni de synchronisation. */
-  // Mode sans compte : l'utilisateur est « local » (texte), ou un objet { id: 'local' }.
-  const modeLocal = () => !!utilisateur && (utilisateur === 'local' || utilisateur.id === 'local');
   const toutesRecettes = () => RECETTES_BASE.concat(etat.recettesPerso);
   /** Ingrédients exclus (allergies, goûts) : les recettes qui en contiennent sont masquées.
       Un ingrédient exclu mais facultatif ne masque pas la recette. */
@@ -521,8 +516,7 @@
     ouvert3: false,
     personnesFiche: {},
     erreurs: {},
-    brouillon: null,
-    auth: null
+    brouillon: null
   };
   const personnesFiltre = () => ui.filtres.personnes || etat.reglages.personnes;
 
@@ -559,21 +553,7 @@
 
   /* ═════════════ Vues ═════════════ */
 
-  function texteSynchro() {
-    const e = etatSynchro;
-    const attente = e.enAttente ? ' · ' + pluriel(e.enAttente, 'modification', 'modifications') + ' en attente' : '';
-    switch (e.etat) {
-      case 'ok': return ['ok', 'Synchronisé'];
-      case 'envoi': return ['envoi', 'Synchronisation…'];
-      case 'hors-ligne': return ['hors-ligne', 'Hors ligne' + attente];
-      case 'erreur': return ['erreur', 'Synchronisation en échec' + attente];
-      default: return ['envoi', 'Connexion au serveur…'];
-    }
-  }
-
   function vueEntete() {
-    if (!utilisateur) return `<button type="button" class="marque bouton-marque" id="lien-marque" data-action="auth-mode" data-mode="accueil" aria-label="Frigourmand : accueil">${ICONES.casserole}Frigourmand</button>`;
-    const [classeSynchro, libelleSynchro] = texteSynchro();
     const onglets = [
       ['accueil', 'Accueil'],
       ['garde-manger', 'Garde-manger'],
@@ -588,7 +568,6 @@
       <nav class="nav" aria-label="Navigation principale">
         ${onglets.map(([r, l]) => `<a href="#${r}" id="nav-${r}"${actif === r ? ' aria-current="page"' : ''}>${esc(l)}</a>`).join('')}
       </nav>
-      ${modeLocal() ? '' : `<a href="#parametres" class="synchro synchro-${classeSynchro}" id="indicateur-synchro" title="État de la synchronisation"><span class="point" aria-hidden="true"></span>${esc(libelleSynchro)}</a>`}
       <button type="button" class="bouton-theme" id="bouton-theme" data-action="basculer-theme" aria-pressed="${sombre}">${ICONES.lune}Mode sombre</button>
       <a href="#parametres" id="nav-parametres" class="lien-entete"${actif === 'parametres' ? ' aria-current="page"' : ''}>Paramètres</a>`;
   }
@@ -612,27 +591,6 @@
   }
   const ariaErreur = (cle) => (ui.erreurs[cle] ? ` aria-invalid="true" aria-describedby="${cle}-err"` : '');
 
-  /* ─── Connexion, inscription, codes ─── */
-
-  const RE_EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-  function champAuth(id, libelle, type, options) {
-    const o = options || {};
-    const a = ui.auth;
-    const err = a.erreursChamps[id];
-    const aide = o.aide ? `<p class="aide aide-champ" id="${id}-aide">${esc(o.aide)}</p>` : '';
-    const decrit = [o.aide ? id + '-aide' : '', err ? id + '-err' : ''].filter(Boolean).join(' ');
-    const saisie = `<input class="saisie" id="${id}" type="${type}" data-auth="${id}" value="${esc(a.valeurs[id] || '')}"
-      autocomplete="${o.autocomplete || 'off'}"${o.inputmode ? ` inputmode="${o.inputmode}"` : ''}${o.requis === false ? '' : ' required'}
-      ${decrit ? `aria-describedby="${decrit}"` : ''}${err ? ' aria-invalid="true"' : ''}${o.maxlength ? ` maxlength="${o.maxlength}"` : ''}>`;
-    return `<div class="champ">
-      <label class="etiquette" for="${id}">${esc(libelle)}${o.requis === false ? ' <span class="facultatif">(facultatif)</span>' : ''}</label>
-      ${type === 'password' ? `<div class="mot-de-passe">${saisie}<button type="button" class="bouton-lien bouton-voir" data-action="auth-voir" data-cible="${id}" aria-pressed="false" aria-label="Afficher le mot de passe">Afficher</button></div>` : saisie}
-      ${aide}
-      ${err ? `<p class="erreur" id="${id}-err">${esc(err)}</p>` : ''}
-    </div>`;
-  }
-
   /* ─── Cartes de recettes (accueil, présentation) ─── */
 
   const ILLU = window.FrigourmandIllustrations;
@@ -652,269 +610,11 @@
       </li>`;
   }
 
-  /* ─── Présentation (avant connexion) ─── */
+  /* ─── Accueil ─── */
 
-  const DEMO_INGREDIENTS = ['oeufs', 'lait', 'beurre', 'farine', 'pates', 'lardons', 'creme-fraiche', 'fromage-rape',
+  /** Ingrédients courants proposés en « ajout rapide » quand le garde-manger est presque vide. */
+  const INGREDIENTS_RAPIDES = ['oeufs', 'lait', 'beurre', 'farine', 'pates', 'lardons', 'creme-fraiche', 'fromage-rape',
     'pommes-de-terre', 'oignons', 'ail', 'tomates', 'poulet', 'riz', 'champignons', 'chocolat-noir'];
-  const DEMO_DEPART = ['oeufs', 'lait', 'beurre', 'farine', 'pates', 'lardons', 'creme-fraiche', 'fromage-rape', 'pommes-de-terre', 'oignons', 'tomates'];
-
-  function analyseDemo() {
-    const dispo = new Set(ui.demo);
-    const basiques = new Set(reglagesDefaut().basiques);
-    return RECETTES_BASE.map((r) => ({
-      r,
-      manque: r.ingredients.filter(([id, , , opt]) => !opt && !dispo.has(id) && !basiques.has(id)).map(([id]) => ing(id).nom)
-    }));
-  }
-
-  function vueVitrine() {
-    if (!ui.demo) ui.demo = DEMO_DEPART.slice();
-    const a = analyseDemo();
-    const ok = a.filter((x) => !x.manque.length).sort((x, y) => x.r.minutes - y.r.minutes);
-    const un = a.filter((x) => x.manque.length === 1);
-    const parType = (t) => RECETTES_BASE.filter((r) => r.type === t).length;
-    const cuisines = [...new Set(RECETTES_BASE.map((r) => r.cuisine))].sort(trierFr);
-    return `
-      <div class="vitrine">
-        <section class="vitrine-haut" aria-labelledby="auth-titre">
-          <div class="vitrine-intro">
-            <p class="surtitre">Cuisine du quotidien, sans gaspiller</p>
-            <h1 class="titre titre-vitrine" id="auth-titre" tabindex="-1">Ouvre ton frigo, Frigourmand trouve la recette.</h1>
-            <p class="vitrine-texte">Tu notes ce que tu as. Frigourmand te montre ce que tu peux cuisiner tout de suite, ce qu’il te manque pour le reste, et prépare ta liste de courses.</p>
-            <div class="barre-actions">
-              <button type="button" class="bouton" id="vitrine-inscription" data-action="auth-mode" data-mode="inscription">Créer un compte gratuit</button>
-              <button type="button" class="bouton-secondaire" id="vitrine-connexion" data-action="auth-mode" data-mode="connexion">J’ai déjà un compte</button>
-            </div>
-          </div>
-          <div class="vitrine-image">${ILLU.frigo()}</div>
-        </section>
-
-        <section class="panneau vitrine-demo" aria-labelledby="demo-titre">
-          <div class="demo-choix">
-            <h2 id="demo-titre" class="titre-section">Essaie : qu’as-tu dans ta cuisine ?</h2>
-            <p class="aide">Touche les ingrédients pour les ajouter ou les retirer.</p>
-            <div class="puces" role="group" aria-label="Ingrédients de l’essai">
-              ${DEMO_INGREDIENTS.map((id) => `<button type="button" class="puce" id="demo-${id}" data-action="demo-basculer" data-id="${id}" aria-pressed="${ui.demo.includes(id)}">${esc(ing(id).nom.replace(/\s*\(.*?\)/, ''))}</button>`).join('')}
-            </div>
-          </div>
-          <div class="demo-resultat" aria-live="polite">
-            <p class="demo-compte"><strong>${ok.length}</strong> ${ok.length > 1 ? 'recettes réalisables' : 'recette réalisable'}
-              <span class="note-inline">et ${un.length} où il ne manque qu’un ingrédient</span></p>
-            ${ok.length ? `<ul class="cartes cartes-demo">${ok.slice(0, 6).map(({ r }) => carteRecette(r, { lien: false })).join('')}</ul>`
-              : '<p class="aide">Ajoute quelques ingrédients pour voir des recettes.</p>'}
-          </div>
-        </section>
-
-        <section class="vitrine-etapes" aria-labelledby="vitrine-comment">
-          <h2 id="vitrine-comment" class="titre-section">Comment ça marche</h2>
-          <ol>
-            <li><div class="etape-illu">${ILLU.plat('salade')}</div><h3>Note ce que tu as</h3><p>Frigo, placards, congélateur, avec la quantité si tu veux.</p></li>
-            <li><div class="etape-illu">${ILLU.plat('pates')}</div><h3>Choisis une recette</h3><p>Réalisables d’abord, puis celles où il manque peu de chose.</p></li>
-            <li><div class="etape-illu">${ILLU.plat('gateau')}</div><h3>Complète tes courses</h3><p>Ce qui manque va dans ta liste, en bonnes quantités.</p></li>
-          </ol>
-        </section>
-
-        <section class="vitrine-catalogue" aria-labelledby="vitrine-cat">
-          <h2 id="vitrine-cat" class="titre-section">${RECETTES_BASE.length} recettes vérifiées</h2>
-          <ul class="chiffres-types">
-            <li class="teinte-vert"><strong>${parType('Entrée')}</strong> entrées</li>
-            <li class="teinte-ocre"><strong>${parType('Plat')}</strong> plats</li>
-            <li class="teinte-violet"><strong>${parType('Dessert')}</strong> desserts</li>
-          </ul>
-          <p class="note">Cuisines : ${esc(cuisines.join(', '))}.</p>
-          <p class="note">Tes données sont synchronisées entre tes appareils. L’appli se règle en mode sombre ou en grand texte, et se pilote entièrement au clavier.</p>
-        </section>
-      </div>`;
-  }
-
-  function vueAuth() {
-    const a = ui.auth;
-    if (a.mode === 'accueil') return vueVitrine();
-    const bouton = (texte, enCours) => `<button type="submit" class="bouton bouton-plein" id="auth-valider"${a.occupe ? ' disabled' : ''}>${esc(a.occupe ? enCours : texte)}</button>`;
-    const lien = (mode, texte, id) => `<button type="button" class="bouton-lien" id="${id}" data-action="auth-mode" data-mode="${mode}">${esc(texte)}</button>`;
-    const google = `<button type="button" class="bouton-secondaire bouton-google" id="auth-google" data-action="auth-google"${a.occupe ? ' disabled' : ''}>Continuer avec Google</button>
-      <p class="separateur-auth"><span>ou avec ton adresse e-mail</span></p>`;
-    const rester = `<div class="choix"><input type="checkbox" class="case" id="auth-rester" data-action="auth-rester"${a.rester ? ' checked' : ''}><label for="auth-rester">Rester connecté sur cet ordinateur</label></div>`;
-    const MODES = {
-      connexion: {
-        titre: 'Connexion',
-        intro: 'Connecte-toi pour retrouver ton garde-manger, tes listes et tes recettes sur tous tes appareils.',
-        avant: google,
-        corps: champAuth('auth-email', 'Adresse e-mail', 'email', { autocomplete: 'email' })
-          + champAuth('auth-mdp', 'Mot de passe', 'password', { autocomplete: 'current-password' })
-          + rester
-          + bouton('Se connecter', 'Connexion…'),
-        liens: lien('oubli', 'Mot de passe oublié ?', 'lien-oubli') + lien('inscription', 'Pas encore de compte ? Créer un compte', 'lien-inscription') + lien('accueil', 'Découvrir Frigourmand', 'lien-accueil')
-      },
-      inscription: {
-        titre: 'Créer un compte',
-        intro: 'Ton compte permet de synchroniser Frigourmand entre cet ordinateur, le futur site et d’autres appareils.',
-        avant: google,
-        corps: champAuth('auth-nom', 'Prénom', 'text', { autocomplete: 'given-name', requis: false })
-          + champAuth('auth-email', 'Adresse e-mail', 'email', { autocomplete: 'email' })
-          + champAuth('auth-mdp', 'Mot de passe', 'password', { autocomplete: 'new-password', aide: '8 caractères minimum.' })
-          + bouton('Créer mon compte', 'Création…'),
-        liens: lien('connexion', 'J’ai déjà un compte', 'lien-connexion') + lien('accueil', 'Découvrir Frigourmand', 'lien-accueil')
-      },
-      code: {
-        titre: 'Confirme ton adresse',
-        intro: 'Un code de confirmation a été envoyé à ' + (a.valeurs['auth-email'] || 'ton adresse') + '. Saisis-le ci-dessous.',
-        corps: champAuth('auth-code', 'Code reçu par e-mail', 'text', { autocomplete: 'one-time-code', inputmode: 'numeric', maxlength: 10 })
-          + bouton('Valider', 'Vérification…'),
-        liens: `<button type="button" class="bouton-lien" id="lien-renvoyer" data-action="auth-renvoyer"${a.occupe ? ' disabled' : ''}>Renvoyer le code</button>`
-          + lien('inscription', 'Changer d’adresse', 'lien-changer')
-      },
-      oubli: {
-        titre: 'Mot de passe oublié',
-        intro: 'Indique ton adresse : tu recevras un code pour choisir un nouveau mot de passe.',
-        corps: champAuth('auth-email', 'Adresse e-mail', 'email', { autocomplete: 'email' }) + bouton('Recevoir un code', 'Envoi…'),
-        liens: lien('connexion', 'Retour à la connexion', 'lien-connexion')
-      },
-      reinit: {
-        titre: 'Nouveau mot de passe',
-        intro: 'Saisis le code reçu à ' + (a.valeurs['auth-email'] || 'ton adresse') + ' et choisis un nouveau mot de passe.',
-        corps: champAuth('auth-code', 'Code reçu par e-mail', 'text', { autocomplete: 'one-time-code', inputmode: 'numeric', maxlength: 10 })
-          + champAuth('auth-mdp', 'Nouveau mot de passe', 'password', { autocomplete: 'new-password', aide: '8 caractères minimum.' })
-          + bouton('Changer le mot de passe', 'Enregistrement…'),
-        liens: lien('oubli', 'Renvoyer un code', 'lien-oubli') + lien('connexion', 'Retour à la connexion', 'lien-connexion')
-      },
-      google: {
-        titre: 'Connexion avec Google',
-        intro: 'La page de connexion Google s’est ouverte dans ton navigateur. Choisis ton compte, puis reviens ici : Frigourmand continuera tout seul.',
-        corps: '',
-        liens: `<button type="button" class="bouton-lien" id="auth-annuler-google" data-action="auth-annuler-google">Annuler et revenir à la connexion</button>`
-      },
-      chargement: { titre: 'Un instant…', intro: 'Synchronisation de tes données.', corps: '', liens: '' }
-    };
-    const m = MODES[a.mode];
-    return `
-      <div class="auth">
-        <section class="panneau auth-carte" aria-labelledby="auth-titre">
-          <h1 class="titre" id="auth-titre" tabindex="-1">${esc(m.titre)}</h1>
-          <p class="auth-intro">${esc(m.intro)}</p>
-          ${a.erreur ? `<div class="alerte" role="alert" id="auth-erreur" tabindex="-1">${esc(a.erreur)}</div>` : ''}
-          ${a.message ? `<p class="info" role="status" id="auth-message">${esc(a.message)}</p>` : ''}
-          ${m.avant || ''}
-          ${m.corps ? `<form class="auth-formulaire" data-action="auth-${a.mode}" novalidate>${m.corps}</form>` : ''}
-          ${m.liens ? `<div class="auth-liens">${m.liens}</div>` : ''}
-        </section>
-      </div>`;
-  }
-
-  function changerModeAuth(mode, message) {
-    Object.assign(ui.auth, { mode, erreur: null, message: message || null, erreursChamps: {}, occupe: false });
-    const premier = { accueil: true, connexion: ui.auth.valeurs['auth-email'] ? 'auth-mdp' : 'auth-email', inscription: 'auth-nom', code: 'auth-code', oubli: 'auth-email', reinit: 'auth-code' }[mode];
-    rendre({ focus: premier || true });
-  }
-
-  function validerAuth(champs) {
-    const v = ui.auth.valeurs;
-    const e = {};
-    for (const c of champs) {
-      const val = (v[c] || '').trim();
-      if (c === 'auth-email' && !RE_EMAIL.test(val)) e[c] = 'Indique une adresse e-mail valide, par exemple nom@exemple.fr.';
-      if (c === 'auth-mdp' && ui.auth.mode !== 'connexion' && (v[c] || '').length < 8) e[c] = 'Le mot de passe doit contenir au moins 8 caractères.';
-      if (c === 'auth-mdp' && ui.auth.mode === 'connexion' && !v[c]) e[c] = 'Indique ton mot de passe.';
-      if (c === 'auth-code' && !/^\d{6,10}$/.test(val.replace(/\s/g, ''))) e[c] = 'Le code est composé de chiffres (6 en général).';
-    }
-    ui.auth.erreursChamps = e;
-    ui.auth.erreur = null;
-    if (Object.keys(e).length) {
-      rendre({ focus: Object.keys(e)[0] });
-      return false;
-    }
-    return true;
-  }
-
-  async function executerAuth(appel, suite) {
-    ui.auth.occupe = true;
-    ui.auth.message = null;
-    rendre();
-    const r = await appel();
-    ui.auth.occupe = false;
-    if (r && r.erreur) {
-      if (r.code === 'email_not_confirmed') { changerModeAuth('code', r.erreur); return; }
-      ui.auth.erreur = r.erreur;
-      rendre({ focus: 'auth-erreur' });
-      return;
-    }
-    await suite(r || {});
-  }
-
-  async function terminerConnexion(u) {
-    ui.auth.mode = 'chargement';
-    ui.auth.erreur = null;
-    rendre({ focus: true });
-    try {
-      const r = await bureau.compte.ouvrir(u);
-      utilisateur = r.utilisateur;
-      etatSynchro = r.synchro || etatSynchro;
-      initialiserDepuis(r.donnees);
-      appliquerApparence();
-      ui.auth = etatAuthInitial();
-      if (location.hash && location.hash !== '#accueil') location.hash = '#accueil'; else lireRoute();
-      toast('Bienvenue' + (utilisateur.nom ? ' ' + utilisateur.nom : '') + ' !');
-    } catch (e) {
-      console.error(e);
-      ui.auth.mode = 'connexion';
-      ui.auth.erreur = 'Impossible d’ouvrir tes données : ' + e.message;
-      rendre({ focus: 'auth-erreur' });
-    }
-  }
-
-  function actionAuth(mode) {
-    const v = ui.auth.valeurs;
-    const email = (v['auth-email'] || '').trim();
-    const code = (v['auth-code'] || '').replace(/\s/g, '');
-    switch (mode) {
-      case 'connexion':
-        if (!validerAuth(['auth-email', 'auth-mdp'])) return;
-        executerAuth(() => bureau.compte.connecter(email, v['auth-mdp'], ui.auth.rester), (r) => terminerConnexion(r.utilisateur));
-        break;
-      case 'inscription':
-        if (!validerAuth(['auth-email', 'auth-mdp'])) return;
-        executerAuth(() => bureau.compte.inscrire(email, v['auth-mdp'], (v['auth-nom'] || '').trim()), (r) => {
-          if (r.utilisateur) terminerConnexion(r.utilisateur);
-          else changerModeAuth('code', 'Compte créé. Vérifie ta boîte mail (et les indésirables).');
-        });
-        break;
-      case 'code':
-        if (!validerAuth(['auth-code'])) return;
-        executerAuth(() => bureau.compte.confirmer(email, code), (r) => terminerConnexion(r.utilisateur));
-        break;
-      case 'oubli':
-        if (!validerAuth(['auth-email'])) return;
-        executerAuth(() => bureau.compte.demanderReinitialisation(email), () => changerModeAuth('reinit', 'Si un compte existe pour cette adresse, un code vient d’être envoyé.'));
-        break;
-      case 'reinit':
-        if (!validerAuth(['auth-code', 'auth-mdp'])) return;
-        executerAuth(() => bureau.compte.reinitialiser(email, code, v['auth-mdp']), (r) => terminerConnexion(r.utilisateur));
-        break;
-      default: break;
-    }
-  }
-
-  let derniereAdresse = '';
-  const etatAuthInitial = () => ({
-    mode: 'accueil', valeurs: derniereAdresse ? { 'auth-email': derniereAdresse } : {},
-    erreursChamps: {}, erreur: null, message: null, occupe: false, rester: true
-  });
-
-  async function connexionGoogle() {
-    const depuis = ui.auth.mode;
-    Object.assign(ui.auth, { mode: 'google', erreur: null, message: null, erreursChamps: {} });
-    rendre({ focus: true });
-    const r = await bureau.compte.google(ui.auth.rester);
-    if (r.annule) return;
-    if (r.erreur) {
-      Object.assign(ui.auth, { mode: depuis === 'inscription' ? 'inscription' : 'connexion', erreur: r.erreur });
-      rendre({ focus: 'auth-erreur' });
-      return;
-    }
-    terminerConnexion(r.utilisateur);
-  }
-
-  /* ─── Accueil (connecté) ─── */
 
   function momentDuJour() {
     const h = new Date().getHours();
@@ -963,7 +663,7 @@
         <section class="panneau idee" aria-labelledby="idee-titre">
           <div class="idee-illu teinte-${TEINTE_TYPE[idee.r.type] || 'ocre'}">${ILLU.pourRecette(idee.r, ing)}</div>
           <div class="idee-corps">
-            <p class="surtitre">${esc(moment.libelle)}${utilisateur && utilisateur.nom ? ', ' + esc(utilisateur.nom) : ''}</p>
+            <p class="surtitre">${esc(moment.libelle)}</p>
             <h2 class="idee-titre" id="idee-titre">${esc(idee.r.nom)}</h2>
             <p class="carte-meta">${esc(idee.r.type)} · ${esc(duree(idee.r.minutes))} · ${esc(idee.r.difficulte)} · ${esc(idee.r.cuisine)}</p>
             <p class="idee-etat">${idee.p ? `<span class="pastille ok">${ICONES.coche}Tu as tout pour ${pluriel(idee.p, 'personne')}</span>` : idee.a.nb ? `Il te manque : ${manques(idee.a)}` : `<span class="pastille ok">${ICONES.coche}Tu as tout ce qu’il faut</span>`}</p>
@@ -993,7 +693,7 @@
           </ul>
           ${etat.gardeManger.length < 6 ? `
             <h3 class="titre-bloc">Ajout rapide</h3>
-            <div class="puces">${DEMO_INGREDIENTS.filter((id) => !enStock(id)).slice(0, 8).map((id) => `<button type="button" class="puce" id="rapide-${id}" data-action="ajout-rapide" data-id="${id}">+ ${esc(ing(id).nom.replace(/\s*\(.*?\)/, ''))}</button>`).join('')}</div>` : ''}
+            <div class="puces">${INGREDIENTS_RAPIDES.filter((id) => !enStock(id)).slice(0, 8).map((id) => `<button type="button" class="puce" id="rapide-${id}" data-action="ajout-rapide" data-id="${id}">+ ${esc(ing(id).nom.replace(/\s*\(.*?\)/, ''))}</button>`).join('')}</div>` : ''}
         </aside>
       </div>
 
@@ -1578,18 +1278,6 @@
       <h1 class="titre" tabindex="-1">Paramètres</h1>
       <div class="grille-2 grille-parametres">
         <div class="colonne-parametres">
-        ${modeLocal() ? '' : `
-        <section class="panneau corps-panneau" aria-labelledby="p-compte">
-          <h2 id="p-compte" class="titre-section">Mon compte</h2>
-          <p>Connecté${utilisateur && utilisateur.nom ? ' en tant que <strong>' + esc(utilisateur.nom) + '</strong>' : ''} avec l’adresse <strong>${esc(utilisateur ? utilisateur.email : '')}</strong>.</p>
-          <p class="etat-maj">Synchronisation : <span id="p-etat-synchro">${esc(texteSynchro()[1])}</span></p>
-          <div class="barre-actions">
-            <button type="button" class="bouton-secondaire" id="p-synchro" data-action="synchro-maintenant">Synchroniser maintenant</button>
-            <button type="button" class="bouton-secondaire" id="p-mdp" data-action="compte-mdp">Changer le mot de passe</button>
-            <button type="button" class="bouton-secondaire bouton-danger" id="p-deconnexion" data-action="compte-deconnecter">Se déconnecter</button>
-          </div>
-        </section>
-        `}
 
         <section class="panneau corps-panneau" aria-labelledby="p-recettes">
           <h2 id="p-recettes" class="titre-section">Recettes</h2>
@@ -1630,7 +1318,7 @@
 
         <section class="panneau corps-panneau" aria-labelledby="p-donnees">
           <h2 id="p-donnees" class="titre-section">Mes données</h2>
-          <p class="aide">${modeLocal() ? 'Tes données sont enregistrées sur cet ordinateur. Pense à exporter de temps en temps : l’export crée un fichier de sauvegarde que tu peux réimporter plus tard, ou sur un autre ordinateur.' : 'Tes données sont enregistrées sur ton compte et gardées aussi sur cet ordinateur, pour fonctionner sans Internet. L’export crée un fichier de sauvegarde que tu peux réimporter plus tard.'}</p>
+          <p class="aide">Tes données sont enregistrées sur cet ordinateur. Pense à exporter de temps en temps : l’export crée un fichier de sauvegarde que tu peux réimporter plus tard, ou sur un autre ordinateur.</p>
           <div class="barre-actions">
             <button type="button" class="bouton-secondaire" id="p-exporter" data-action="exporter">Exporter</button>
             <button type="button" class="bouton-secondaire" id="p-importer" data-action="importer">Importer</button>
@@ -1674,10 +1362,10 @@
 
     $('#entete').innerHTML = vueEntete();
     $('#bandeau-maj').innerHTML = vueBandeauMaj();
-    $('#contenu').innerHTML = utilisateur ? (VUES[ui.route] || vueGardeManger)() : vueAuth();
+    $('#contenu').innerHTML = (VUES[ui.route] || vueGardeManger)();
 
     const r = ui.route === 'recette' ? recetteParId(ui.params[0]) : null;
-    document.title = utilisateur ? (r ? r.nom : TITRES[ui.route] || 'Frigourmand') + ' · Frigourmand' : 'Connexion · Frigourmand';
+    document.title = (r ? r.nom : TITRES[ui.route] || 'Frigourmand') + ' · Frigourmand';
 
     if (o.focus) {
       const cible = typeof o.focus === 'string' ? document.getElementById(o.focus) : $('#contenu h1');
@@ -1698,7 +1386,6 @@
   }
 
   function lireRoute() {
-    if (!utilisateur) { rendre({ focus: true }); return; }
     const h = decodeURIComponent(location.hash.replace(/^#/, '')) || 'accueil';
     const [route, ...params] = h.split('/');
     ui.route = VUES[route] ? route : 'accueil';
@@ -2101,30 +1788,6 @@
     </div>`;
   }
 
-  async function actionChangerMotDePasse() {
-    const res = await dialogue(`
-      <form method="dialog" novalidate>
-        <h2 id="dialogue-titre">Changer le mot de passe</h2>
-        <div class="champ">
-          <label class="etiquette" for="dl-mdp">Nouveau mot de passe</label>
-          <input class="saisie" id="dl-mdp" type="password" autocomplete="new-password" aria-describedby="dl-mdp-aide" autofocus>
-          <p class="aide aide-champ" id="dl-mdp-aide">8 caractères minimum.</p>
-        </div>
-        <div class="champ">
-          <label class="etiquette" for="dl-mdp2">Confirmer le mot de passe</label>
-          <input class="saisie" id="dl-mdp2" type="password" autocomplete="new-password">
-        </div>
-        <div class="barre-actions">
-          <button type="submit" class="bouton">Enregistrer</button>
-          <button type="button" class="bouton-secondaire" data-reponse="non">Annuler</button>
-        </div>
-      </form>`, { valeur: () => ({ a: $('#dl-mdp').value, b: $('#dl-mdp2').value }) });
-    if (!res) return;
-    if (res.a.length < 8) { toast('Le mot de passe doit contenir au moins 8 caractères.'); return; }
-    if (res.a !== res.b) { toast('Les deux mots de passe ne correspondent pas.'); return; }
-    const r = await bureau.compte.changerMotDePasse(res.a);
-    toast(r.erreur || 'Mot de passe modifié.');
-  }
 
   function texteMaj() {
     const e = etatMaj;
@@ -2259,8 +1922,7 @@
     if (!f) return;
     e.preventDefault();
     const a = f.dataset.action;
-    if (a.startsWith('auth-')) actionAuth(a.slice(5));
-    else if (a === 'gm-ajouter') actionAjouterGardeManger();
+    if (a === 'gm-ajouter') actionAjouterGardeManger();
     else if (a === 'exclu-ajouter') actionAjouterExclu();
     else if (a === 'courses-ajouter') actionAjouterCourse();
     else if (a === 'editeur-enregistrer') actionEnregistrerRecette();
@@ -2283,15 +1945,6 @@
         etat.reglages.theme = themeEffectif() === 'sombre' ? 'clair' : 'sombre';
         appliquerApparence(); sauvegarder(); rendre();
         break;
-      case 'auth-mode': changerModeAuth(el.dataset.mode); break;
-      case 'auth-google': connexionGoogle(); break;
-      case 'demo-basculer': {
-        const d = new Set(ui.demo);
-        if (d.has(id)) d.delete(id); else d.add(id);
-        ui.demo = [...d];
-        rendre();
-        break;
-      }
       case 'idee-autre': ui.idee = (ui.idee || 0) + 1; rendre({ focus: 'idee-autre' }); break;
       case 'filtre-accueil': ui.filtreAccueil = el.dataset.type; rendre(); break;
       case 'ajout-rapide':
@@ -2301,42 +1954,6 @@
       case 'exclu-retirer':
         modifier(() => { etat.reglages.exclus = (etat.reglages.exclus || []).filter((x) => x !== id); }, { focus: 'ex-nom' });
         toast(ing(id).nom + ' n’est plus exclu.');
-        break;
-      case 'auth-annuler-google':
-        bureau.compte.annulerGoogle();
-        changerModeAuth('connexion');
-        break;
-      case 'auth-voir': {
-        const champ = document.getElementById(el.dataset.cible);
-        const visible = champ.type === 'password';
-        champ.type = visible ? 'text' : 'password';
-        el.setAttribute('aria-pressed', String(visible));
-        el.textContent = visible ? 'Masquer' : 'Afficher';
-        el.setAttribute('aria-label', visible ? 'Masquer le mot de passe' : 'Afficher le mot de passe');
-        break;
-      }
-      case 'auth-renvoyer':
-        executerAuth(() => bureau.compte.renvoyerCode((ui.auth.valeurs['auth-email'] || '').trim()), () => {
-          ui.auth.message = 'Un nouveau code vient d’être envoyé.';
-          rendre({ focus: 'auth-code' });
-        });
-        break;
-      case 'compte-deconnecter':
-        confirmer('Se déconnecter ?', 'Tes données restent enregistrées sur ton compte. Il faudra te reconnecter pour les retrouver.', 'Se déconnecter').then(async (ok) => {
-          if (!ok) return;
-          await enregistrerMaintenant();
-          await bureau.compte.deconnecter();
-          derniereAdresse = utilisateur ? utilisateur.email : derniereAdresse;
-          utilisateur = null;
-          ui.auth = etatAuthInitial();
-          etat = etatDefaut();
-          location.hash = '';
-          rendre({ focus: true });
-        });
-        break;
-      case 'compte-mdp': actionChangerMotDePasse(); break;
-      case 'synchro-maintenant':
-        bureau.synchroniser().then((e) => { if (e) recevoirEtatSynchro(e); toast(e && e.etat === 'ok' ? 'Données synchronisées.' : 'Synchronisation impossible pour le moment.'); });
         break;
       case 'gm-modifier': actionModifierStock(id); break;
       case 'gm-retirer': actionRetirerStock(id); break;
@@ -2450,8 +2067,6 @@
       appliquerApparence();
       sauvegarder();
       rendre();
-    } else if (a === 'auth-rester') {
-      ui.auth.rester = el.checked;
     } else if (a === 'basique') {
       const id = el.dataset.id;
       modifier(() => {
@@ -2467,7 +2082,6 @@
   let minuteurRecherche = null;
   document.addEventListener('input', (e) => {
     const el = e.target;
-    if (el.dataset && el.dataset.auth) { ui.auth.valeurs[el.dataset.auth] = el.value; return; }
     if (el.dataset.action === 'filtre' && el.dataset.cle === 'q') {
       ui.filtres.q = el.value;
       clearTimeout(minuteurRecherche);
@@ -2482,7 +2096,7 @@
   });
 
   document.addEventListener('keydown', (e) => {
-    if (e.altKey && !e.ctrlKey && !e.metaKey && ['1', '2', '3', '4', '5'].includes(e.key) && utilisateur) {
+    if (e.altKey && !e.ctrlKey && !e.metaKey && ['1', '2', '3', '4', '5'].includes(e.key)) {
       e.preventDefault();
       location.hash = '#' + ['accueil', 'garde-manger', 'recettes', 'courses', 'mes-recettes'][Number(e.key) - 1];
     }
@@ -2501,72 +2115,13 @@
       $('#contenu').innerHTML = '<h1 class="titre">Frigourmand</h1><p>Cette page doit être ouverte depuis l’application Frigourmand.</p>';
       return;
     }
-    const [infos, maj, catalogue] = await Promise.all([bureau.infos(), bureau.majEtat(), bureau.catalogue()]);
-    // Sans compte, on n'interroge pas le serveur (il peut ne plus exister).
-    const etatCompte = infos.comptes ? await bureau.compte.etat() : { utilisateur: null };
-    // Catalogue disponible dès la page de présentation (essai sans compte).
-    INGREDIENTS = catalogue.ingredients; RANGEMENTS = catalogue.rangements; RAYONS = catalogue.rayons; RECETTES_BASE = catalogue.recettes;
-    EQUIVALENCES = catalogue.equivalences || {};
-    indexIngredients = null;
+    const [infos, maj, donnees] = await Promise.all([bureau.infos(), bureau.majEtat(), bureau.charger()]);
     infosAppli = infos;
     etatMaj = maj;
     bureau.surMaj(recevoirEtatMaj);
-    bureau.surSynchro(recevoirEtatSynchro);
-    bureau.surDonneesDistantes(recevoirDonneesDistantes);
-    if (!infos.comptes) {
-      // Sans compte : on ouvre directement les données de cet ordinateur.
-      const r = await bureau.compte.ouvrirLocal();
-      utilisateur = r.utilisateur;
-      etatSynchro = r.synchro;
-      initialiserDepuis(r.donnees);
-      appliquerApparence();
-      lireRoute();
-      return;
-    }
-    derniereAdresse = etatCompte.derniereAdresse || '';
-    ui.auth = etatAuthInitial();
-    appliquerApparence();
-    if (etatCompte.utilisateur) {
-      await terminerConnexionSilencieuse(etatCompte.utilisateur, etatCompte.horsLigne);
-    } else {
-      rendre({ focus: true });
-    }
-  }
-  async function terminerConnexionSilencieuse(u, horsLigne) {
-    ui.auth.mode = 'chargement';
-    rendre();
-    const r = await bureau.compte.ouvrir(u);
-    utilisateur = r.utilisateur;
-    etatSynchro = horsLigne ? { etat: 'hors-ligne', enAttente: r.synchro.enAttente } : r.synchro;
-    initialiserDepuis(r.donnees);
+    initialiserDepuis(donnees);
     appliquerApparence();
     lireRoute();
-  }
-
-  function recevoirEtatSynchro(e) {
-    const avant = etatSynchro.etat;
-    etatSynchro = e;
-    const el = document.getElementById('indicateur-synchro');
-    if (el && utilisateur) {
-      const [classe, libelle] = texteSynchro();
-      el.className = 'synchro synchro-' + classe;
-      el.lastChild.textContent = libelle;
-    }
-    const zone = document.getElementById('p-etat-synchro');
-    if (zone) zone.textContent = texteSynchro()[1];
-    if (avant !== 'hors-ligne' && e.etat === 'hors-ligne' && utilisateur) {
-      toast('Connexion perdue : tes modifications sont gardées et seront envoyées dès le retour d’Internet.');
-    }
-  }
-
-  async function recevoirDonneesDistantes() {
-    if (!utilisateur) return;
-    // Pas de rechargement pendant l'édition d'une recette : on attendra la prochaine synchronisation.
-    if (ui.route === 'editeur' || document.querySelector('dialog[open]')) return;
-    await enregistrerMaintenant();
-    initialiserDepuis(await bureau.charger());
-    appliquerApparence();
-    rendre();
   }
 
   demarrer().catch((e) => {
