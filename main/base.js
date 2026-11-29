@@ -1,8 +1,6 @@
 /* Base de données locale de Frigourmand (SQLite intégré à Node / Electron).
 
-   Le schéma est volontairement « serveur-compatible » : chaque donnée personnelle porte un
-   utilisateur_id (« local » sur le bureau). Le même modèle pourra être repris tel quel sur
-   PostgreSQL le jour où Frigourmand aura un site web avec des comptes. */
+   Frigourmand fonctionne sans compte : toutes les données appartiennent à l'utilisateur « local ». */
 'use strict';
 
 const crypto = require('crypto');
@@ -117,6 +115,10 @@ const MIGRATIONS = [
     cree_le TEXT NOT NULL
   );
   CREATE INDEX file_attente_utilisateur ON file_attente(utilisateur_id, id);
+  `,
+  // Version 3 : la synchronisation avec un serveur est retirée, sa file d'attente aussi.
+  `
+  DROP TABLE IF EXISTS file_attente;
   `
 ];
 
@@ -379,62 +381,5 @@ class Base {
     });
   }
 }
-
-/* ─── File d'attente de synchronisation ─── */
-
-Base.prototype.enfiler = function (ops, u) {
-  if (!ops.length) return;
-  this.db.prepare('INSERT INTO file_attente (utilisateur_id, ops, cree_le) VALUES (?, ?, ?)').run(u, JSON.stringify(ops), maintenant());
-};
-Base.prototype.premierEnAttente = function (u) {
-  const l = this.db.prepare('SELECT id, ops FROM file_attente WHERE utilisateur_id = ? ORDER BY id LIMIT 1').get(u);
-  return l ? { id: l.id, ops: JSON.parse(l.ops) } : null;
-};
-Base.prototype.retirerDeLaFile = function (id) {
-  this.db.prepare('DELETE FROM file_attente WHERE id = ?').run(id);
-};
-Base.prototype.tailleFile = function (u) {
-  return this.db.prepare('SELECT COUNT(*) AS n FROM file_attente WHERE utilisateur_id = ?').get(u).n;
-};
-
-/** Déplace toutes les données d'un utilisateur vers un autre (passage au mode sans compte). */
-Base.prototype.transferer = function (source, cible) {
-  this.assurerUtilisateur(cible);
-  this.transaction(() => {
-    this.effacerSansTransaction(cible);
-    for (const table of ['garde_manger', 'courses', 'favoris', 'reglages']) {
-      this.db.prepare(`UPDATE ${table} SET utilisateur_id = ? WHERE utilisateur_id = ?`).run(cible, source);
-    }
-    this.db.prepare('UPDATE recettes SET proprietaire = ? WHERE proprietaire = ?').run(cible, source);
-    this.db.prepare('UPDATE ingredients SET proprietaire = ? WHERE proprietaire = ?').run(cible, source);
-    this.db.prepare('DELETE FROM file_attente WHERE utilisateur_id = ?').run(source);
-  });
-};
-
-/** Utilisateur (autre que « local ») dont les données ont été modifiées le plus récemment. */
-Base.prototype.dernierUtilisateurActif = function () {
-  const l = this.db.prepare("SELECT utilisateur_id AS u FROM garde_manger WHERE utilisateur_id != 'local' ORDER BY modifie_le DESC LIMIT 1").get()
-    || this.db.prepare("SELECT utilisateur_id AS u FROM reglages WHERE utilisateur_id != 'local' LIMIT 1").get();
-  return l ? l.u : null;
-};
-
-/** Vrai si l'utilisateur a des données personnelles en local. */
-Base.prototype.aDesDonnees = function (u) {
-  const n = (sql) => this.db.prepare(sql).get(u).n;
-  return n('SELECT COUNT(*) AS n FROM garde_manger WHERE utilisateur_id = ?') + n('SELECT COUNT(*) AS n FROM courses WHERE utilisateur_id = ?')
-    + n('SELECT COUNT(*) AS n FROM favoris WHERE utilisateur_id = ?') + n('SELECT COUNT(*) AS n FROM recettes WHERE proprietaire = ?') > 0;
-};
-
-/** Transforme un export complet en liste d'opérations (pour tout envoyer au serveur). */
-Base.opsDepuisExport = function (e) {
-  const ops = [];
-  for (const i of e.ingredientsPerso || []) ops.push({ col: 'ingredientsPerso', type: 'put', cle: i.id, val: i });
-  for (const r of e.recettesPerso || []) ops.push({ col: 'recettesPerso', type: 'put', cle: r.id, val: r });
-  for (const x of e.gardeManger || []) ops.push({ col: 'gardeManger', type: 'put', cle: x.id, val: x });
-  (e.courses || []).forEach((c, position) => ops.push({ col: 'courses', type: 'put', cle: c.cle, val: Object.assign({}, c, { position }) }));
-  for (const id of e.favoris || []) ops.push({ col: 'favoris', type: 'put', cle: id });
-  for (const [cle, val] of Object.entries(e.reglages || {})) ops.push({ col: 'reglages', type: 'put', cle, val });
-  return ops;
-};
 
 module.exports = { Base, UTILISATEUR_LOCAL };

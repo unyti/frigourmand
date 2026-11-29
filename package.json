@@ -1,7 +1,7 @@
 {
   "name": "frigourmand",
   "productName": "Frigourmand",
-  "version": "0.12.1",
+  "version": "0.13.0",
   "description": "Trouver quoi cuisiner avec ce qu'on a dans le frigo et les placards.",
   "main": "main.js",
   "author": "Unyti",
@@ -11,15 +11,17 @@
     "start": "electron .",
     "check": "node scripts/check.js",
     "installeur": "electron-builder --win --x64 --publish never",
-    "publier": "electron-builder --win --x64 --publish always"
+    "publier": "electron-builder --win --x64 --publish always",
+    "test": "node --test --test-timeout=120000 tests/recettes.test.js"
   },
   "devDependencies": {
+    "axe-core": "^4.14.1",
     "electron": "^44.4.5",
     "electron-builder": "^26.15.3",
+    "playwright": "^1.65.1",
     "resedit": "^3.1.0"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.117.2",
     "electron-updater": "^6.8.9"
   },
   "build": {
