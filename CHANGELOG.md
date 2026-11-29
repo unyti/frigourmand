@@ -1,5 +1,12 @@
 # Journal des versions
 
+## 0.13.1 — 29 novembre 2026
+
+- **Thème sombre** : nouvelle palette graphite, plus neutre, avec des accents chauds et des contrastes vérifiés.
+- Le bouton de thème affiche désormais l'action proposée (« Mode sombre » ou « Mode clair »).
+- Chiffres en graphies alignées (lining), plus lisibles que les chiffres en bas de casse.
+- Test automatique d'accessibilité en thème sombre ajouté à `npm test`.
+
 ## 0.13.0 — 29 novembre 2026
 
 - **Nettoyage** : les comptes, la synchronisation et le serveur sont retirés du code (ils n'étaient plus utilisés depuis
